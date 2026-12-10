@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Stream Player</title>
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --border: #262626;
+      --text: #f5f5f5;
+      --muted: #888888;
+      --accent: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      background: var(--surface);
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 14px;
+      border-radius: 6px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      padding: 0 20px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    button:hover {
+      opacity: 0.85;
+    }
+
+    .player-wrapper {
+      position: relative;
+      width: 100%;
+      padding-top: 56.25%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .player-wrapper iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    .placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+
+    .history {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .history-item {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: monospace;
+      cursor: pointer;
+    }
+
+    .history-item:hover {
+      border-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <form class="controls" id="playerForm">
+      <input
+        type="text"
+        id="urlInput"
+        placeholder="Paste YouTube URL or 11-character Video ID..."
+        autocomplete="off"
+        required
+      />
+      <button type="submit">Load</button>
+    </form>
+
+    <div class="status" id="status">Ready.</div>
+
+    <div class="player-wrapper" id="playerWrapper">
+      <div class="placeholder">Paste a video link above to load the player.</div>
+    </div>
+
+    <div class="history" id="historyList"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("playerForm");
+    const input = document.getElementById("urlInput");
+    const wrapper = document.getElementById("playerWrapper");
+    const statusEl = document.getElementById("status");
+    const historyList = document.getElementById("historyList");
+    const STORAGE_KEY = "yt_embed_recent";
+
+    function extractVideoId(raw) {
+      const trimmed = raw.trim();
+      if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+
+      const patterns = [
+        /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtube-nocookie\.com\/embed\/)([a-zA-Z0-9_-]{11})/,
+        /[?&]v=([a-zA-Z0-9_-]{11})/
+      ];
+
+      for (const pattern of patterns) {
+        const match = trimmed.match(pattern);
+        if (match && match[1]) return match[1];
+      }
+      return null;
+    }
+
+    function saveToHistory(id) {
+      let items = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      items = [id, ...items.filter((item) => item !== id)].slice(0, 8);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const items = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      historyList.innerHTML = "";
+      items.forEach((id) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "history-item";
+        btn.textContent = id;
+        btn.onclick = () => loadVideo(id);
+        historyList.appendChild(btn);
+      });
+    }
+
+    function loadVideo(id) {
+      wrapper.innerHTML = `
+        <iframe
+          src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0"
+          title="Embedded Video Player"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allowfullscreen>
+        </iframe>
+      `;
+      statusEl.textContent = `Loaded video ID: ${id}`;
+      saveToHistory(id);
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = extractVideoId(input.value);
+      if (!id) {
+        statusEl.textContent = "Invalid URL or video ID.";
+        return;
+      }
+      loadVideo(id);
+    });
+
+    renderHistory();
+  </script>
+</body>
+</html>
